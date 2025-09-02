@@ -1,0 +1,97 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+# Arkai Codebase General Guidelines
+
+## Overview
+This codebase is a multi-package system for the Arkai platform, encompassing a frontend application, a backend API layer, a core engine, and documentation. Arkai is a workflow editor to build AI workflows. It primarily uses TypeScript. 
+
+## Core Principles & Patterns
+
+- **TypeScript First:** Expect TypeScript across all major components (`arkai-engine`, `frontendApp`, `azureFunctions`). Adhere to strong typing and modern TypeScript practices.
+- **Modularity:** Code is organized into distinct packages/projects with clear responsibilities.
+- **Component-Based Design:** Both frontend and backend/engine components often follow a component-based architecture. Look for reusable components and services.
+- **Configuration Management:** Each project has its own configuration files (e.g., `tsconfig.json`, `package.json`). Backend (`azureFunctions`) uses `local.settings.json` for local development.
+- **Separation of Concerns:** Maintain clear boundaries between UI (React in `frontendApp`), API (Azure Functions in `azureFunctions`), and business logic (`arkai-engine`, services within `azureFunctions`).
+- **Asynchronous Operations:** Common in both frontend (API calls, UI updates) and backend (Azure Functions, database interactions). Use `async/await` extensively.
+- **Error Handling:** Implement robust error handling, especially for API calls and service interactions.
+- **CI/CD:** Pipelines are configured (e.g., `pipeline-*.yml`, `*-pipeline.yml` in `frontendApp` and `azureFunctions`). Changes should be made with CI/CD in mind.
+
+## Project-Specific Guidelines
+
+### 1. `arkai-engine` (Core Logic Library)
+
+- **Purpose:** Provides core functionalities, shared types, and business logic for the Arkai platform.
+- **Language:** TypeScript.
+- **Key Directories:**
+  - `src/engine/components/`: Core building blocks, potentially including `component-defaults/` and `component-executors/` (e.g., `mcp/`).
+  - `src/engine/data-handling/`: Utilities for data manipulation and processing.
+  - `src/engine/services/`: Higher-level services built upon components.
+  - `src/engine/errors/`, `src/engine/migrations/`, `src/engine/tracking/`, `src/engine/utils/`: Standard utility and operational directories.
+  - `src/types/`: TypeScript type definitions specific to the engine, potentially mirrored in `dist/types/`.
+- **Development Notes:**
+  - Changes here can have wide-ranging impacts. Test thoroughly.
+  - This is a library; consider its API design and how it's consumed by `frontendApp` and `azureFunctions`.
+  - Build output is in the `dist/` directory.
+
+### 2. `frontendApp` (User Interface)
+
+- **Purpose:** The main web application for users to interact with Arkai.
+- **Framework:** React (using Vite as a build tool, confirmed by `vite.config.ts`).
+- **Language:** TypeScript (TS, TSX).
+- **Styling:** Tailwind CSS (`tailwind.config.js`). UI components likely based on shadcn/ui, indicated by `src/@/components/ui/` and `components.json`.
+- **Key Directories:**
+  - `src/pages/`: Top-level route components.
+  - `src/components/`: Reusable UI components. Note the `workflow-editor/` which seems like a core complex UI feature.
+  - `src/@/components/ui/`: Base UI components, from the aforementioned UI library (shadcn).
+  - `src/hooks/`: Custom React hooks.
+  - `src/services/`: API client logic, state management, providers (e.g., `execution/`, `theme/`, `user/`, `workflow/`).
+  - `src/routes/`: Application routing configuration.
+  - `src/locales/` & `public/locales/`: Internationalization (i18n) files.
+  - `authpages/`: Likely for authentication-related pages (login, signup).
+- **Development Notes:**
+  - Focus on responsive design and optimal user experience.
+  - Utilize Tailwind CSS utility classes effectively.
+  - State management involves React Context, custom hooks, or other providers found in `src/services/providers/`.
+  - `workflow-editor` is a critical feature; handle with care.
+  - Build output goes to `dist/`.
+
+### 3. `azureFunctions` (Backend API)
+
+- **Purpose:** Provides the serverless backend API endpoints.
+- **Platform:** Azure Functions (Node.js runtime, configured via `host.json`).
+- **Language:** TypeScript.
+- **Key Directories:**
+  - `src/functions/`: Contains individual Azure Function triggers, organized by domain (e.g., `workflow/api/`, `workflow/components/`, `user/`, `conversations/`, `payments/`).
+  - `src/service/`: Business logic services used by the functions (e.g., `workflow/`, `openRouter/`, `replicate/`, `signalr/`).
+  - `src/repo/`: Data access layer, specifically `cosmos/` for Azure Cosmos DB interactions.
+  - `src/db/`: Database-related configurations, schema, or initialization scripts (`sql-init/` might be for relational parts or an initial setup).
+  - `src/config/`: Application-level configuration.
+  - `migrations/`: Database schema migrations.
+- **Development Notes:**
+  - Functions in `src/functions/` map to API endpoints.
+  - Business logic should be in `src/service/` layers to keep functions lean.
+  - Data access is through repositories in `src/repo/`.
+  - `local.settings.json` is crucial for local development environment variables (DO NOT COMMIT SECRETS).
+  - `dist/` contains the compiled JavaScript output for deployment.
+
+## General Coding Style (TypeScript Focused)
+
+- **Naming Conventions:**
+  - `PascalCase` for types, interfaces, classes, enums, and React components.
+  - `camelCase` for variables, functions, methods, and object properties.
+  - `UPPER_SNAKE_CASE` for constants or enum members where appropriate.
+- **Imports:** Keep imports organized at the top of files. Prefer named imports for clarity. Use path aliases if configured (e.g., `@/` in `frontendApp`).
+- **Comments:** Use TSDoc for documenting public APIs, types, and complex functions. Add explanatory comments for non-obvious logic.
+- **Linting/Formatting:** Adhere to project-specific ESLint and Prettier (or similar tools) configurations to maintain code consistency. These are often defined in `package.json` scripts or config files like `.eslintrc.cjs`.
+- **Logging:** Use a visual format to recognize easily the logging content. (e.g. console.log(" %%%  <> %%% ", <>);)
+
+## When Making Changes
+
+- **Identify Scope:** Determine which project(s) (`arkai-engine`, `frontendApp`, `azureFunctions`, `arkai-docs`) are affected.
+- **Cross-Project Dependencies:** Be mindful that `arkai-engine` changes will likely affect `frontendApp` and `azureFunctions`. Type definitions in `arkai-engine/src/types` (and its `dist` counterpart) are critical.
+- **Follow Existing Patterns:** Before introducing new architectural patterns or libraries, understand and leverage existing ones within the specific project or module.
+- **Update Documentation:** If APIs, component behaviors, or core logic change, ensure relevant documentation in `arkai-docs` and code comments (TSDoc) are updated.
+- **Environment Variables:** For `azureFunctions`, manage secrets and environment-specific settings via `local.settings.json` (local, not committed) and Azure App Service Configuration (deployed).

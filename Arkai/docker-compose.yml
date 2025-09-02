@@ -1,0 +1,325 @@
+services:
+  # PostgreSQL database with pgvector extension
+  postgres:
+    image: ankane/pgvector:latest
+    container_name: arkai-postgres
+    environment:
+      - POSTGRES_DB=arkai
+      - POSTGRES_USER=arkai_user
+      - POSTGRES_PASSWORD=arkai_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/db-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arkai_user -d arkai"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - arkai-network
+
+  # pgAdmin for PostgreSQL database management
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: arkai-pgadmin
+    environment:
+      - PGADMIN_DEFAULT_EMAIL=admin@arkai.dev
+      - PGADMIN_DEFAULT_PASSWORD=arkai_admin_password
+      - PGADMIN_CONFIG_SERVER_MODE=False
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - postgres
+    restart: unless-stopped
+    networks:
+      - arkai-network
+
+  # Redis for message queuing (Bull Queue)
+  redis:
+    image: bitnami/redis:7.2.5
+    container_name: arkai-redis
+    ports:
+      - "6379:6379"
+
+    environment:
+      - REDIS_PASSWORD=redis_pass
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - arkai-network
+
+  # Express.js API Server (Backend)
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        NPM_TOKEN: ${NPM_TOKEN}
+        SOURCE_PATH: backend
+    container_name: arkai-backend
+    environment:
+      - PORT=7071
+      - ENVIRONMENT=production
+      # Database connections
+      - DATABASE_URL=postgresql://arkai_user:arkai_dev_password@postgres:5432/arkai
+      - DB_SERVER=postgres
+      - DB_PORT=5432
+      - DB_NAME=arkai
+      - DB_USER=arkai_user
+      - DB_PASSWORD=arkai_dev_password
+      # Redis/Bull Queue
+      - REDIS_URL=redis://redis:6379
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=redis_pass
+      # Object Storage (MinIO/S3)
+      - S3_ENDPOINT=http://minio:9000
+      - S3_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - S3_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minioadmin123}
+      - S3_BUCKET_NAME=arkai-files
+      - S3_REGION=us-east-1
+      # WebSocket Configuration
+      - WS_SERVER_URL=http://ws-server:3001
+      - WS_INTERNAL_SECRET=${WS_INTERNAL_SECRET:-your_ws_internal_secret_here}
+      # Auth Server Configuration
+      - AUTH_SERVER_URL=http://arkai-auth:7072
+      # Application settings
+      - JWT_SECRET=${JWT_SECRET:-your_jwt_secret_here}
+      - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost:5173}
+      - NPM_TOKEN=${NPM_TOKEN}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
+      - openrouter_api_key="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"
+      # QUITAR
+      - COMPOSIO_WEBHOOK_SECRET="8ef308f9-b75d-4f49-bae0-19914bb88f88"
+      - COMPOSIO_API_KEY="mqhixattiphhzgk9txggdc"
+    ports:
+      - "7071:7071"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      arkai-auth:
+        condition: service_healthy
+    volumes:
+      # For development: mount source code (comment out for production)
+      # - ./backend:/app
+      # - /app/node_modules
+      # For logs
+      - backend-logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - arkai-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7071/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    command: ["npm", "run", "start:with-init"]
+
+  # Bull Queue Worker for workflow processing
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        NPM_TOKEN: ${NPM_TOKEN}
+        SOURCE_PATH: backend
+    container_name: arkai-worker
+    environment:
+      - NODE_ENV=production
+      - ENVIRONMENT=production
+      # Database connections
+      - DATABASE_URL=postgresql://arkai_user:arkai_dev_password@postgres:5432/arkai
+      - DB_SERVER=postgres
+      - DB_PORT=5432
+      - DB_NAME=arkai
+      - DB_USER=arkai_user
+      - DB_PASSWORD=arkai_dev_password
+      # Redis/Bull Queue
+      - REDIS_URL=redis://redis:6379
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=redis_pass
+      # Object Storage (MinIO/S3)
+      - S3_ENDPOINT=http://minio:9000
+      - S3_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - S3_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minioadmin123}
+      - S3_BUCKET_NAME=arkai-files
+      - S3_REGION=us-east-1
+      # WebSocket Configuration
+      - WS_SERVER_URL=http://ws-server:3001
+      - WS_INTERNAL_SECRET=${WS_INTERNAL_SECRET:-your_ws_internal_secret_here}
+      # Application settings
+      - JWT_SECRET=${JWT_SECRET:-your_jwt_secret_here}
+      - NPM_TOKEN=${NPM_TOKEN}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
+      - openrouter_api_key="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"
+      # QUITAR
+      - COMPOSIO_WEBHOOK_SECRET="8ef308f9-b75d-4f49-bae0-19914bb88f88"
+      - COMPOSIO_API_KEY="mqhixattiphhzgk9txggdc"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      # For development: mount source code (comment out for production)
+      # - ./backend:/app
+      # - /app/node_modules
+      # For logs
+      - worker-logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - arkai-network
+    command: ["node", "dist/worker.js"]
+    healthcheck:
+      test: ["CMD", "ps", "aux", "|", "grep", "worker"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # Bull Dashboard for monitoring queues
+  bull-dashboard:
+    image: deadly0/bull-board
+    container_name: arkai-bull-dashboard
+    ports:
+      - "3030:3000"
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=redis_pass
+      - REDIS_DB=0
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - arkai-network
+
+  # WebSocket Server
+  ws-server:
+    build:
+      context: ./ws-server
+      dockerfile: Dockerfile
+    container_name: arkai-ws-server
+    ports:
+      - "8080:8080" # WebSocket port
+      - "3001:3001" # HTTP health check port
+    environment:
+      - NODE_ENV=production
+      - HTTP_PORT=3001
+      - AUTH_SERVICE_URL=${AUTH_SERVICE_URL:-http://host.docker.internal:7071/api/validate-token}
+      - WS_INTERNAL_SECRET=${WS_INTERNAL_SECRET:-your_ws_internal_secret_here}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - arkai-network
+    volumes:
+      - ws-logs:/app/logs
+
+  # Add MinIO service for object storage
+  minio:
+    image: minio/minio:latest
+    container_name: arkai-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - arkai-network
+
+  # Arkai Auth Server
+  arkai-auth:
+    build:
+      context: ./arkai_auth
+      dockerfile: Dockerfile
+    container_name: arkai-auth
+    ports:
+      - "7072:7072"
+    environment:
+      - NODE_ENV=prod
+      - ENVIRONMENT=prod
+      - PORT=7072
+      # Database connections
+      - DB_SERVER=postgres
+      - DB_PORT=5432
+      - DB_NAME=auth
+      - DB_USER=arkai_user
+      - DB_PASSWORD=arkai_dev_password
+      # Auth configuration
+      - AUTH_SECRET=${AUTH_SECRET:-y12tTwSjYnHiZ8yzSSxapGLujk5YXzItcmZyVK4FVJY=}
+      - DETERMINISTIC_UUID_KEY=${DETERMINISTIC_UUID_KEY:-b3b8a6e0-2e8a-4b8a-9e7a-1e2b3c4d5e6f}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
+      - ALLOW_CREDENTIALS=${ALLOW_CREDENTIALS:-true}
+      # OAuth providers (optional)
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-397967241471-fod04fkhspmpprvojcuapgu4i3f24fhe.apps.googleusercontent.com}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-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}
+      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}
+      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET}
+      - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID}
+      - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - auth-logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - arkai-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:7072/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  postgres_data:
+  redis_data:
+  ws-logs:
+    name: arkai-ws-logs
+  pgadmin_data:
+  backend-logs:
+  worker-logs:
+  minio_data:
+  auth-logs:
+
+networks:
+  arkai-network:
+    driver: bridge
+    name: arkai-network

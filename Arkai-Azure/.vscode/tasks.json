@@ -2,6 +2,17 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "type": "shell",
+      "label": "func: host start with debug",
+      "command": "func host start --language-worker -- \"--inspect=9229\"",
+      "problemMatcher": "$func-node-watch",
+      "isBackground": true,
+      "dependsOn": "npm watch (functions)",
+      "options": {
+        "cwd": "${workspaceFolder}/ArkaiBackend"
+      }
+    },
+    {
       "type": "func",
       "label": "func: host start",
       "command": "host start",
@@ -9,7 +20,7 @@
       "isBackground": true,
       "dependsOn": "npm watch (functions)",
       "options": {
-        "cwd": "${workspaceFolder}/ArkaiFunctions"
+        "cwd": "${workspaceFolder}/ArkaiBackend"
       }
     },
     {
@@ -19,7 +30,7 @@
       "dependsOn": "npm clean (functions)",
       "problemMatcher": "$tsc",
       "options": {
-        "cwd": "${workspaceFolder}/ArkaiFunctions"
+        "cwd": "${workspaceFolder}/ArkaiBackend"
       }
     },
     {
@@ -34,7 +45,7 @@
       },
       "isBackground": true,
       "options": {
-        "cwd": "${workspaceFolder}/ArkaiFunctions"
+        "cwd": "${workspaceFolder}/ArkaiBackend"
       }
     },
     {
@@ -42,7 +53,7 @@
       "label": "npm install (functions)",
       "command": "npm install",
       "options": {
-        "cwd": "${workspaceFolder}/ArkaiFunctions"
+        "cwd": "${workspaceFolder}/ArkaiBackend"
       }
     },
     {
@@ -52,7 +63,7 @@
       "dependsOn": "npm build (functions)",
       "problemMatcher": [],
       "options": {
-        "cwd": "${workspaceFolder}/ArkaiFunctions"
+        "cwd": "${workspaceFolder}/ArkaiBackend"
       }
     },
     {
@@ -61,7 +72,7 @@
       "command": "npm run clean",
       "dependsOn": "npm install (functions)",
       "options": {
-        "cwd": "${workspaceFolder}/ArkaiFunctions"
+        "cwd": "${workspaceFolder}/ArkaiBackend"
       }
     }
   ]

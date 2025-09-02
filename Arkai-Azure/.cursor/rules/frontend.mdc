@@ -1,0 +1,141 @@
+---
+description: 
+globs: ArkaiFrontend/**
+alwaysApply: false
+---
+# Arkai Frontend Cursor Rules
+
+These rules must be loaded by Cursor for **any** automated or manual change inside `frontendApp/`. They codify architecture decisions, patterns, and constraints. **Do not** diverge from them unless the rule itself is modified in this file.
+
+
+
+## 1. Global React Context & Providers
+
+### 1.1 Mounting order (see `src/App.tsx`)
+
+```tsx
+<ThemeStoreProvider>
+  <UserStoreProvider>
+    <BlueprintStoreProvider>
+      {/* Radix Tooltip / React-Tour / Snackbar etc. */}
+      {children}
+    </BlueprintStoreProvider>
+  </UserStoreProvider>
+</ThemeStoreProvider>
+```
+
+*Never* change this order—internal providers depend on ancestors.
+
+### 1.2 Provider triplet pattern
+
+For each domain (`theme`, `user`, `workflow`, _etc._):
+
+1. Context object (`XStore`)
+2. React hook (`use-x-store.tsx`) – the only public accessor
+3. Provider component (`x-store-provider.tsx`)
+
+Expose state + helpers on the context, **not** via props.
+
+### 1.3 Workflow navigation helpers
+
+`pushWorkflowNav`, `popWorkflowNav`, `peekWorkflowNav` live in **UserStore**: reuse them instead of custom stacks.
+
+---
+
+## 2. Backend Communication (`src/services/network/http-client.ts`)
+
+* Singleton `httpClient` – never create a second Axios instance.
+* `httpClient.init({ instance, accounts })` **must** be called from a provider before first use (done in `UserStoreProvider`).
+* Add new endpoints by:
+  1. Declaring a key in `httpClient.endpoints`.
+  2. Adding typed request/response in `src/model/request-model.ts`.
+  3. Implementing a wrapper method on the `HttpClient` class.
+* Errors surface through `snackbarService.showError`.  Use `silent=true` query param to suppress toast for polling.
+* Convert date strings to `Date` objects immediately (see `parseApiKeyDates`).
+
+---
+
+## 3. Workflow-Editor Node System (`components/workflow-editor/`)
+
+### 3.1 `node-types.tsx`
+
+Maps every `ComponentTypeId` from `@arkai/engine` to a **ComponentDefinition** object containing:
+
+* UI family (colour, icon, tutorial class)
+* `node` component – usually generated via `generateNode("functional" | "input" | …)`
+* `details` – field definitions from `node-details-definitions.tsx`
+* `defaults` – always reference `ComponentInputDefaults` / `ComponentOutputDefaults`
+* `onConnect` – prefer `generateOnConnectCallback([...allowedTypeIds])`
+* Optional `chatRenderer`, `inputComponent`, `hide`
+
+### 3.2 Adding a new component
+
+- Ensure engine defaults exist first.
+- Add `xyzNodeDetails` in `node-details-definitions.tsx`.
+- Register icon key (Phosphor name).
+- Insert definition into correct `*ComponentDefinitionMap`.
+- If creating a new *family*, define `AppXFamily` with colours & i18n.
+- Provide translations for `workflowEditor.shortDescriptions.*` and any field labels.
+
+### 3.3 Validation & IDs
+
+* Cross-node validation lives in `validators/workflow-component-validator.ts` – extend there, **never** inline in UI.
+
+---
+
+## 4. Reusable UI Components
+
+* Use existing shadcn components in `src/@/components/ui` or wrappers in `src/components`.
+* Styling: Tailwind classes and CSS variables (`--radius`, `--background`, …).
+* All strings go through `useTranslation` – no hard-coded text.
+
+---
+
+## 5. State, Effects & Hooks
+
+* Business logic belongs in `src/services/**`.
+* Bail out early in `useEffect` hooks if `!currentUser` or prerequisites missing.
+* React Query/SWR **not** part of the stack; stay with context + `httpClient`.
+
+---
+
+## 6. Libraries & Versions (see `package.json`)
+
+React 18, Vite, TypeScript-strict, Tailwind 3, shadcn/ui, Phosphor-icons, Radix UI, i18next, MSAL, React-Router 6, Reactour.
+
+Add a new dependency only with strong justification and align with the existing stack (e.g., Radix/Shadcn before Material UI).
+
+---
+
+## 7. Notifications & Dialogs
+
+* Toasts: `snackbarService` + `<Snackbar />` component.
+* Do **not** introduce `alert`, `window.confirm`, or ad-hoc modals.
+
+---
+
+## 8. Environment & Config
+
+* All env vars exposed via `static/env-variables.ts`.
+* Don't access `process.env` directly in code.
+* Auth config in `config/authConfig.ts` – scopes live there.
+
+---
+
+
+---
+
+## 10. Contribution Checklist (TL;DR)
+
+☐ Use/extend the correct provider for state.
+☐ Call backend through `httpClient` only.
+☐ Update types in **arkai-engine** first, then consume.
+☐ Follow node-definition workflow for editor changes.
+☐ Use shadcn/Tailwind & i18n for UI.
+☐ User feedback → `snackbarService` or existing dialogs.
+☐ Create/adjust Jest tests & pass lint.
+☐ Update docs in `arkai-docs` when public API or UI changes.
+
+---
+
+_Changes that break any rule above should be treated as regressions during code reviews and automated checks._
